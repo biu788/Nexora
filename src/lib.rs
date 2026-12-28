@@ -1,0 +1,12 @@
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub mod adapter;
+pub mod adapter_worker;
+pub mod client;
+pub mod credentials;
+pub mod daily_log;
+mod packets;
+pub mod protocol;
+pub mod relay;
+pub mod store;
+pub mod transport;
+pub mod tray;

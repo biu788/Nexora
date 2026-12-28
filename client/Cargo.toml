@@ -1,0 +1,24 @@
+[package]
+name="nexora-client"
+authors.workspace=true
+license.workspace=true
+build="../build/icon.rs"
+version.workspace=true
+edition.workspace=true
+publish.workspace=true
+[[bin]]
+name="Nexora"
+path="src/main.rs"
+
+[dependencies]
+nexora.workspace=true
+anyhow.workspace=true
+async-channel.workspace=true
+tokio.workspace=true
+windows-sys={ workspace=true, features=["Win32_Media_Audio"] }
+raw-window-handle="0.6"
+gpui="0.2.2"
+usvg={ version="0.45", default-features=false }
+gpui-component="0.5.1"
+[build-dependencies]
+embed-resource="3"
