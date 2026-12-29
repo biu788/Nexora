@@ -3585,7 +3585,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nexora"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -3612,7 +3612,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-client"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -3628,7 +3628,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-pack"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -3639,7 +3639,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-server"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "embed-resource",

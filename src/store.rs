@@ -123,6 +123,9 @@ pub struct Preferences {
     pub height: u32,
 }
 impl Preferences {
+    pub const MIN_WIDTH: u32 = 400;
+    pub const MIN_HEIGHT: u32 = 600;
+
     pub fn save_if_changed(&self, dir: &Path, saved: &mut Self) -> Result<()> {
         if self != saved {
             save_config(dir, self)?;
@@ -139,8 +142,8 @@ impl Default for Preferences {
             english: false,
             light: false,
             close_to_tray: true,
-            width: 400,
-            height: 600,
+            width: Self::MIN_WIDTH,
+            height: Self::MIN_HEIGHT,
         }
     }
 }

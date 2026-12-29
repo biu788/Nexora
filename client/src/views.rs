@@ -90,13 +90,16 @@ impl Nexora {
             .rounded_tr(r)
             .pr(px(6.))
             .gap(px(2.))
+            .on_children_prepainted(|bounds, w, _| {
+                // Only the first child (logo, title and free space) is draggable.
+                native::set_caption(bounds[0], w);
+            })
             .child(
                 row()
                     .h_full()
                     .flex_1()
                     .pl(px(10.))
                     .gap(px(7.))
-                    .window_control_area(WindowControlArea::Drag)
                     .child(
                         img(ImageSource::Resource(Resource::Embedded("logo.svg".into())))
                             .size(px(23.)),

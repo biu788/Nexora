@@ -22,7 +22,7 @@ use nexora::{
     tray::{Action, Tray},
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{path::PathBuf, ptr::null_mut, sync::Arc, time::Duration};
+use std::{net::Ipv4Addr, path::PathBuf, ptr::null_mut, sync::Arc, time::Duration};
 use windows_sys::Win32::{
     Foundation::HWND, Graphics::Dwm::*, System::LibraryLoader::GetModuleHandleW,
     UI::WindowsAndMessaging::*,
@@ -75,14 +75,14 @@ enum Cmd {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CopyNotice {
-    Virtual(std::net::Ipv4Addr),
+    Virtual(Ipv4Addr),
     Source,
     Failed,
     SaveFailed,
     PasswordSaveFailed,
 }
 struct MemberDialog {
-    virtual_ip: std::net::Ipv4Addr,
+    virtual_ip: Ipv4Addr,
     ip: u8,
     name: SharedString,
     details: Details,
@@ -164,7 +164,7 @@ impl Nexora {
             }
             let scale = w.scale_factor();
             if self.edge_scale != scale {
-                if !native::install_edges(handle, scale) {
+                if !native::install_frame(handle, scale) {
                     return;
                 }
                 self.edge_scale = scale;
@@ -212,7 +212,7 @@ impl Nexora {
                 f32::from(size.width).round() as u32,
                 f32::from(size.height).round() as u32,
             );
-            if w >= 400 && h >= 600 {
+            if w >= Preferences::MIN_WIDTH && h >= Preferences::MIN_HEIGHT {
                 self.prefs.width = w;
                 self.prefs.height = h;
             }
@@ -222,13 +222,13 @@ impl Nexora {
         let run = self.snapshot.is_some() && !self.hidden;
         self.mesh.update(cx, |m, c| m.set_running(run, c));
     }
-    fn copy_address(&mut self, target: CopyNotice, address: String, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
+    fn copy_address(&mut self, target: CopyNotice, address: Ipv4Addr, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(address.to_string()));
         let ok = cx
             .read_from_clipboard()
             .and_then(|item| item.text())
-            .as_deref()
-            == Some(&address);
+            .and_then(|text| text.parse::<Ipv4Addr>().ok())
+            == Some(address);
         self.show_copy(if ok { target } else { CopyNotice::Failed }, cx);
     }
     fn show_copy(&mut self, notice: CopyNotice, cx: &mut Context<Self>) {
@@ -648,7 +648,7 @@ impl Nexora {
             }
             Cmd::CopySource => {
                 if let Some(d) = &self.member {
-                    self.copy_address(CopyNotice::Source, d.details.source.to_string(), cx);
+                    self.copy_address(CopyNotice::Source, d.details.source, cx);
                 }
             }
             Cmd::Confirm(action) => {
@@ -749,7 +749,7 @@ impl Nexora {
             Cmd::Copy(ip) => {
                 if let Some(s) = &self.snapshot {
                     let address = s.subnet.address(ip);
-                    self.copy_address(CopyNotice::Virtual(address), address.to_string(), cx);
+                    self.copy_address(CopyNotice::Virtual(address), address, cx);
                 }
             }
         }
@@ -782,15 +782,18 @@ fn run(check: bool) -> Result<()> {
         let bounds = Bounds::centered(
             None,
             size(
-                px(prefs.width.clamp(400, 3840) as f32),
-                px(prefs.height.clamp(600, 2160) as f32),
+                px(prefs.width.clamp(Preferences::MIN_WIDTH, 3840) as f32),
+                px(prefs.height.clamp(Preferences::MIN_HEIGHT, 2160) as f32),
             ),
             cx,
         );
         let opts = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_background: WindowBackgroundAppearance::Transparent,
-            window_min_size: Some(size(px(400.), px(600.))),
+            window_min_size: Some(size(
+                px(Preferences::MIN_WIDTH as f32),
+                px(Preferences::MIN_HEIGHT as f32),
+            )),
             titlebar: Some(TitlebarOptions {
                 title: Some("Nexora".into()),
                 appears_transparent: true,

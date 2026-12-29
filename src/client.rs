@@ -552,7 +552,7 @@ pub async fn run_with(
                         link.conn.close_reason()
                     {
                         match e.error_code.into_inner() {
-                            42 => bail!("设备已在其他位置登录"),
+                            n if n == REPLACED as u64 => bail!("设备已在其他位置登录"),
                             n if n == KICKED as u64 => bail!("管理员已将你踢出服务器"),
                             n if n == BANNED as u64 => bail!("此设备已被管理员封禁"),
                             _ => {}

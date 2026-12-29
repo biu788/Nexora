@@ -23,6 +23,7 @@ pub const ONLINE: u8 = 7;
 pub const MEMBER_DELTA: u8 = 12;
 pub const MODERATE: u8 = 10;
 pub const RESULT: u8 = 11;
+pub const REPLACED: u32 = 42;
 pub const KICKED: u32 = 43;
 pub const BANNED: u32 = 44;
 
@@ -165,6 +166,10 @@ pub struct Frame {
 impl Frame {
     pub fn parse<T: DeserializeOwned>(&self, kind: u8, id: u64) -> Result<T> {
         ensure!(self.kind == kind && self.id == id, "控制消息顺序错误");
+        self.decode_body()
+    }
+
+    pub(crate) fn decode_body<T: DeserializeOwned>(&self) -> Result<T> {
         let (obj, extra) = postcard::take_from_bytes(&self.body)?;
         ensure!(extra.is_empty(), "控制消息格式错误");
         Ok(obj)

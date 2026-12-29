@@ -278,7 +278,7 @@ impl RenderOnce for AlignedLabel {
                     let visible = cx
                         .text_system()
                         .line_wrapper(style.font(), font_size)
-                        .truncate_line(line.text.clone(), bounds.size.width, "…", &mut runs);
+                        .truncate_line(line.text, bounds.size.width, "…", &mut runs);
                     w.text_system().shape_line(visible, font_size, &runs, None)
                 } else {
                     line

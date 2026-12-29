@@ -224,7 +224,7 @@ fn configure(adapter: &Tun, subnet: Subnet, ip: u8) -> Result<()> {
     Ok(())
 }
 impl Tun {
-    fn pump(&self, tx: packets::Sender) {
+    fn pump(&self, tx: &packets::Sender) {
         unsafe {
             let event = (self.api.event)(self.session);
             while !tx.is_closed() {
@@ -246,7 +246,7 @@ impl Tun {
             }
         }
     }
-    fn write(&self, b: Bytes) -> Result<()> {
+    fn write(&self, b: &[u8]) -> Result<()> {
         ensure!(b.len() <= MTU);
         unsafe {
             let buf = (self.api.alloc)(self.session, b.len() as u32);
@@ -292,12 +292,12 @@ pub fn open(dir: &Path, subnet: Subnet, ip: u8) -> Result<Port> {
     let (tx, rx) = packets::channel();
     let worker = thread::Builder::new()
         .name("wintun".into())
-        .spawn(move || reader.pump(tx))?;
+        .spawn(move || reader.pump(&tx))?;
     Ok(Port {
         subnet,
         ip,
         rx,
-        inject: Box::new(move |b| tun.write(b)),
+        inject: Box::new(move |b| tun.write(&b)),
         worker: Some(worker),
     })
 }

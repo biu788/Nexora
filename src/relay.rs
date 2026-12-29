@@ -591,7 +591,7 @@ impl Hub {
                 "重复登录 #{} 用户={:?} 原会话已断开",
                 old.peer.ip, old.peer.name
             ));
-            old.conn.close(42u32.into(), b"replaced");
+            old.conn.close(REPLACED.into(), b"replaced");
         }
         self.log.record(login);
         Ok(peers)
@@ -717,7 +717,7 @@ pub fn start(root: &Path, cfg: Settings) -> Result<Server> {
             tokio::spawn(async move {
                 let _permit = permit;
                 if let Ok(Ok(conn)) = timeout(Duration::from_secs(8), incoming).await {
-                    if let Err(e) = session(h.clone(), conn.clone()).await
+                    if let Err(e) = session(&h, &conn).await
                         && !matches!(
                             conn.close_reason(),
                             Some(
@@ -761,7 +761,8 @@ async fn handshake(
     .await?;
     let frame = recv(&mut rx).await?;
     ensure!(matches!(frame.kind, JOIN | LOGIN), "登录类型错误");
-    let a: Auth = frame.parse(frame.kind, 2)?;
+    ensure!(frame.id == 2, "控制消息顺序错误");
+    let a: Auth = frame.decode_body()?;
     let h = hub.clone();
     let source = conn.remote_address().ip();
     let (result, name) =
@@ -793,9 +794,9 @@ async fn handshake(
     Ok((tx, rx, lease, name))
 }
 
-async fn session(hub: Arc<Hub>, conn: Connection) -> Result<()> {
+async fn session(hub: &Arc<Hub>, conn: &Connection) -> Result<()> {
     let (mut tx, mut rx, lease, name) =
-        timeout(Duration::from_secs(30), handshake(&hub, &conn)).await??;
+        timeout(Duration::from_secs(30), handshake(hub, conn)).await??;
     let (out, queue) = packets::channel();
     let (updates, mut members) = mpsc::channel(1);
     let IpAddr::V4(source) = conn.remote_address().ip() else {
@@ -836,8 +837,9 @@ async fn session(hub: Arc<Hub>, conn: Connection) -> Result<()> {
                     result = &mut read => break result?,
                 }
             };
+            ensure!(frame.kind == MODERATE, "控制消息顺序错误");
+            let cmd: Command = frame.decode_body()?;
             let id = frame.id;
-            let cmd: Command = frame.parse(MODERATE, id)?;
             let actor = Actor {
                 ip: lease.ip,
                 sid: lease.sid,
@@ -855,8 +857,6 @@ async fn session(hub: Arc<Hub>, conn: Connection) -> Result<()> {
             }
             timeout(Duration::from_secs(5), send(&mut tx, RESULT, id, &result)).await??;
         }
-        #[allow(unreachable_code)]
-        Ok::<(), anyhow::Error>(())
     };
     let data = async {
         let mut check = interval(Duration::from_secs(1));
@@ -899,8 +899,6 @@ async fn session(hub: Arc<Hub>, conn: Connection) -> Result<()> {
                 }
             }
         }
-        #[allow(unreachable_code)]
-        Ok::<(), anyhow::Error>(())
     };
     tokio::select! {
         r = publish => r,

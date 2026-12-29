@@ -21,8 +21,8 @@
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
 
 <p align="center">
-  <a href="https://github.com/biu788/Nexora/releases/download/v0.5.1/Nexora.0.5.1.zip"><strong>Download client</strong></a> ·
-  <a href="https://github.com/biu788/Nexora/releases/download/v0.5.1/Nexora.Server.0.5.1.zip"><strong>Download server</strong></a> ·
+  <a href="https://github.com/biu788/Nexora/releases/download/v0.5.2/Nexora.0.5.2.zip"><strong>Download client</strong></a> ·
+  <a href="https://github.com/biu788/Nexora/releases/download/v0.5.2/Nexora.Server.0.5.2.zip"><strong>Download server</strong></a> ·
   <a href="#play-your-first-game">Quick start</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="https://github.com/biu788/Nexora/releases">Releases</a> ·
@@ -43,9 +43,9 @@
 
 Nexora is a self-hosted virtual LAN for Windows x64. Players connect to the same relay and use virtual IP addresses to play together.
 
-1. **Run the relay.** Extract `Nexora Server 0.5.1.zip` and start `Nexora Server.exe`. The server runs in the system tray. Stop it from the tray, set `password` in the generated `config.toml`, then restart it. The password is empty by default. Keep `admin_key` private.
+1. **Run the relay.** Extract `Nexora Server 0.5.2.zip` and start `Nexora Server.exe`. The server runs in the system tray. Stop it from the tray, set `password` in the generated `config.toml`, then restart it. The password is empty by default. Keep `admin_key` private.
 2. **Share the relay address.** Make UDP port 2304 reachable from each player's network. Share an IPv4 address or hostname. For a custom port, use `host:port`. Only the relay needs an inbound port.
-3. **Connect each player.** Extract `Nexora 0.5.1.zip` and keep `wintun.dll` beside `Nexora.exe`. Run the client normally, enter the relay address, nickname and password, then connect. Approve the Windows prompt to create the virtual network adapter.
+3. **Connect each player.** Extract `Nexora 0.5.2.zip` and keep `wintun.dll` beside `Nexora.exe`. Run the client normally, enter the relay address, nickname and password, then connect. Approve the Windows prompt to create the virtual network adapter.
 4. **Wait for “Connected”, then launch the game.** One player hosts a LAN lobby. If the lobby doesn't appear, hover over the host's row, copy their virtual IP and use the game's direct-connect option.
 
 The relay and the game host can run on separate machines. For example, connect Nexora to a Windows cloud server, then connect the game to the host's virtual address, such as `10.1.0.1`. If you also play on the relay machine, use separate folders for the two applications.
