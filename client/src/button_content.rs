@@ -68,6 +68,27 @@ fn align_y(center: Pixels, b: Bounds<Pixels>, scale: f32) -> (Pixels, Pixels) {
     (baseline / scale, (baseline - mid) / scale)
 }
 
+// Return the snapped text center so inline icons can follow the painted glyphs.
+fn paint_centered(
+    line: &ShapedLine,
+    center: Point<Pixels>,
+    text_box: Bounds<Pixels>,
+    common: Option<Bounds<Pixels>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Pixels {
+    let scale = window.scale_factor();
+    let (baseline, actual) = align_y(center.y, common.unwrap_or(text_box), scale);
+    // GPUI floors the scaled glyph origin. Guard against float cancellation
+    // placing an integral baseline on the prior row.
+    let origin = point(
+        center.x - text_box.center().x,
+        baseline + px(0.001) / scale - line.ascent,
+    );
+    let _ = line.paint(origin, line.ascent + line.descent, window, cx);
+    actual
+}
+
 #[derive(IntoElement)]
 pub(super) struct ButtonContent {
     pub(super) glyph: &'static str,
@@ -169,18 +190,10 @@ impl RenderOnce for ButtonContent {
                             None,
                         )
                     };
-                    let (baseline, actual) =
-                        align_y(text_center.y, common.unwrap_or(text_box), scale);
+                    let actual = paint_centered(&line, text_center, text_box, common, window, cx);
                     if !self.stacked && common.is_none() {
                         icon_center.y = actual;
                     }
-                    // GPUI floors the scaled glyph origin. Guard against float
-                    // cancellation placing an integral baseline on the prior row.
-                    let origin = point(
-                        text_center.x - text_box.center().x,
-                        baseline + px(0.001) / scale - line.ascent,
-                    );
-                    let _ = line.paint(origin, line.ascent + line.descent, window, cx);
                 }
                 if let Some(m) = glyph {
                     let top_left = icon_center - point(side * m.x, side * m.y);
@@ -271,7 +284,6 @@ impl RenderOnce for AlignedLabel {
                 if let Some(mut target) = tip {
                     target.paint(w, cx);
                 }
-                let scale = w.scale_factor();
                 let line = if clipped {
                     let style = w.text_style();
                     let mut runs = vec![style.to_run(line.text.len())];
@@ -283,13 +295,7 @@ impl RenderOnce for AlignedLabel {
                 } else {
                     line
                 };
-                let ink = ink(&line, w);
-                let (baseline, _) = align_y(bounds.center().y, ink, scale);
-                let origin = point(
-                    bounds.center().x - ink.center().x,
-                    baseline + px(0.001) / scale - line.ascent,
-                );
-                let _ = line.paint(origin, line.ascent + line.descent, w, cx);
+                paint_centered(&line, bounds.center(), ink(&line, w), None, w, cx);
             },
         )
         .min_w_0()

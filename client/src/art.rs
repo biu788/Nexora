@@ -63,9 +63,14 @@ pub(super) const NODES: [(f32, f32); 7] = [
 pub(super) const HUB: (f32, f32) = (70., 46.);
 fn mesh() -> String {
     use std::fmt::Write;
+    let (cx, cy) = HUB;
     let mut s = String::from(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="136" height="96"><defs><radialGradient id="glow"><stop stop-color="#54bbff" stop-opacity=".74"/><stop offset="1" stop-color="#54bbff" stop-opacity="0"/></radialGradient></defs><path d="M10 49 39 19 83 11 118 32 125 65 83 83 34 74Z" fill="#599bff" opacity=".09"/>"##,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="136" height="96"><defs><radialGradient id="glow"><stop stop-color="#54bbff" stop-opacity=".74"/><stop offset="1" stop-color="#54bbff" stop-opacity="0"/></radialGradient></defs><path d="M"##,
     );
+    for (x, y) in NODES {
+        let _ = write!(s, "{x} {y} ");
+    }
+    s.push_str(r##"Z" fill="#599bff" opacity=".09"/>"##);
     for (i, &(x, y)) in NODES.iter().enumerate() {
         for &(a, b) in &NODES[..i] {
             let _ = write!(
@@ -75,7 +80,7 @@ fn mesh() -> String {
         }
         let _ = write!(
             s,
-            r##"<path d="M{x} {y}L70 46" stroke="#58afff" opacity=".78"/>"##
+            r##"<path d="M{x} {y}L{cx} {cy}" stroke="#58afff" opacity=".78"/>"##
         );
     }
     for (i, &(x, y)) in NODES.iter().enumerate() {
@@ -85,6 +90,9 @@ fn mesh() -> String {
             r##"<g transform="translate({x} {y})"><circle r="7" fill="url(#glow)"/><circle r="2.8" fill="{c}"/><circle r="1.35" fill="#e3f8ff"/></g>"##
         );
     }
-    s.push_str(r##"<g transform="translate(70 46)"><circle r="14" fill="url(#glow)"/><path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="#f0fdff" stroke="#7edaff"/></g></svg>"##);
+    let _ = write!(
+        s,
+        r##"<g transform="translate({cx} {cy})"><circle r="14" fill="url(#glow)"/><path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="#f0fdff" stroke="#7edaff"/></g></svg>"##
+    );
     s
 }

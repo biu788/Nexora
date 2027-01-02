@@ -42,15 +42,11 @@ fn listener(id: u128) -> io::Result<NamedPipeServer> {
 }
 
 fn launch(id: u128, subnet: Subnet, ip: u8) -> Result<OwnedHandle> {
-    let exe: Vec<_> = env::current_exe()?
-        .as_os_str()
-        .encode_wide()
-        .chain([0])
-        .collect();
-    let args: Vec<_> = format!("--wintun {} {id} {ip} {subnet}", std::process::id())
-        .encode_utf16()
-        .chain([0])
-        .collect();
+    let exe = crate::wide(env::current_exe()?);
+    let args = crate::wide(format!(
+        "--wintun {} {id} {ip} {subnet}",
+        std::process::id()
+    ));
     let mut info = SHELLEXECUTEINFOW {
         cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,

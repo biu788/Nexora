@@ -272,8 +272,8 @@ pub fn open(dir: &Path, subnet: Subnet, ip: u8) -> Result<Port> {
     ensure!((1..=subnet.capacity()).contains(&ip), "虚拟 IP 无效");
     check_routes(subnet)?;
     let api = Api::load(&dir.join("wintun.dll"))?;
-    let name: Vec<_> = "Nexora".encode_utf16().chain([0]).collect();
-    let adapter = unsafe { (api.create)(name.as_ptr(), name.as_ptr(), ptr::null()) };
+    let name = windows_sys::core::w!("Nexora");
+    let adapter = unsafe { (api.create)(name, name, ptr::null()) };
     if adapter.is_null() {
         return Err(io::Error::last_os_error()).context("无法创建虚拟网卡，请以管理员身份运行");
     }

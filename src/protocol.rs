@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{fmt, net::Ipv4Addr, str::FromStr};
 pub const DEFAULT_PORT: u16 = 2304;
 pub const PROTOCOL_VERSION: &str = "6";
-pub const MTU: usize = 1200;
+pub const MTU: usize = 1280;
 pub const DATAGRAM_HEADER: usize = 4;
 pub const WIRE: usize = DATAGRAM_HEADER + MTU;
 pub const QUEUE_SIZE: usize = 128;

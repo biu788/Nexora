@@ -21,8 +21,8 @@
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 
 <p align="center">
-  <a href="https://github.com/biu788/Nexora/releases/download/v0.5.2/Nexora.0.5.2.zip"><strong>下载客户端</strong></a> ·
-  <a href="https://github.com/biu788/Nexora/releases/download/v0.5.2/Nexora.Server.0.5.2.zip"><strong>下载服务端</strong></a> ·
+  <a href="https://github.com/biu788/Nexora/releases/download/v0.5.3/Nexora.0.5.3.zip"><strong>下载客户端</strong></a> ·
+  <a href="https://github.com/biu788/Nexora/releases/download/v0.5.3/Nexora.Server.0.5.3.zip"><strong>下载服务端</strong></a> ·
   <a href="#第一次联机">第一次联机</a> ·
   <a href="docs/guide.md">使用手册</a> ·
   <a href="https://github.com/biu788/Nexora/releases">版本记录</a> ·
@@ -46,8 +46,8 @@ Nexora 是一款用于 Windows x64 的自托管虚拟局域网工具。所有玩
 
 | 谁来操作 | 需要准备 | 怎么做 |
 | --- | --- | --- |
-| 架设中继的人 | `Nexora Server 0.5.2.zip` | 解压运行 `Nexora Server.exe`，让朋友能访问这台机器的 UDP 2304 端口，把服务器地址发给他们。 |
-| 每位玩家 | `Nexora 0.5.2.zip` | 解压运行 `Nexora.exe`，输入服务器地址、昵称和约定的密码。点击连接，允许 Windows 创建虚拟网卡。 |
+| 架设中继的人 | `Nexora Server 0.5.3.zip` | 解压运行 `Nexora Server.exe`，让朋友能访问这台机器的 UDP 2304 端口，把服务器地址发给他们。 |
+| 每位玩家 | `Nexora 0.5.3.zip` | 解压运行 `Nexora.exe`，输入服务器地址、昵称和约定的密码。点击连接，允许 Windows 创建虚拟网卡。 |
 | 游戏房主和其他玩家 | 已连接的 Nexora 客户端 | 确认显示「已连接」后再启动游戏。房主创建局域网房间，其他人搜索房间，或复制房主的虚拟 IP 直连。 |
 
 **中继和游戏房主可以分开。** 比如，中继运行在一台 Windows 云主机上，你在家开游戏房间。朋友在 Nexora 里填云主机地址，在游戏里填你的虚拟 IP，例如 `10.1.0.1`。

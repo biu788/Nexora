@@ -6,6 +6,15 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::time::timeout;
+
+fn server_logs(root: &Path) -> std::io::Result<String> {
+    let mut entries = String::new();
+    for file in std::fs::read_dir(root.join("logs"))? {
+        entries.push_str(&std::fs::read_to_string(file?.path())?);
+    }
+    Ok(entries)
+}
+
 fn frame(from: u8, to: u8, n: usize) -> Bytes {
     let mut p = vec![0u8; n];
     p[0] = 0x45;
@@ -18,7 +27,7 @@ fn frame(from: u8, to: u8, n: usize) -> Bytes {
 }
 #[test]
 fn boundaries() {
-    assert_eq!((MTU, DATAGRAM_HEADER, WIRE), (1200, 4, 1204));
+    assert_eq!((MTU, DATAGRAM_HEADER, WIRE), (1280, 4, 1284));
     for n in [MTU - 1, MTU, MTU + 1] {
         let ip = frame(1, 2, n);
         assert_eq!(route(Subnet::default(), &ip).is_some(), n <= MTU);
@@ -361,20 +370,23 @@ async fn moderation_and_privacy() -> anyhow::Result<()> {
     server.close(0u32.into(), b"shutdown");
     server.wait_idle().await;
     drop(server);
-    let logs = std::fs::read_dir(root.join("logs"))?
-        .map(|i| std::fs::read_to_string(i.unwrap().path()).unwrap())
-        .collect::<String>();
+    let logs = server_logs(root)?;
     for event in [
-        "服务器启动",
-        "登录 #",
-        "IP=127.0.0.1",
-        "踢出",
-        "封禁",
+        "服务器启动 Nexora Server UDP 127.0.0.1:",
+        "登录 #1 用户=\"host\" IP=127.0.0.1 管理员=true",
+        "登录 #2 用户=\"guest\" IP=127.0.0.1 管理员=false",
+        "登录 #3 用户=\"guest\" IP=127.0.0.1 管理员=false",
+        "登录 #4 用户=\"replacement\" IP=127.0.0.1 管理员=false",
+        "管理请求被拒绝 #2 IP=127.0.0.1",
+        "踢出 管理员 #1 用户=\"host\" IP=127.0.0.1 目标=#2",
+        "封禁 管理员 #1 用户=\"host\" IP=127.0.0.1 目标=#3",
+        "replacement 已断开",
         "服务器停止",
     ] {
         assert!(logs.contains(event), "{event}");
     }
     assert!(!logs.contains(&cfg.admin_key));
+    assert!(!logs.contains("虚拟IP") && !logs.contains("离线 #"));
     let server = restart(root, cfg).await?;
     let denied = User::join(root, port, "guest", "");
     assert!(denied.task.await?.unwrap_err().to_string().contains("封禁"));
@@ -533,6 +545,16 @@ async fn solo_reports_keep_alive_and_echo_only_changes() -> anyhow::Result<()> {
         .await??
         .parse(MEMBER_DELTA, 0)?;
     assert_eq!(next, [Loss(ip, Some(10))]);
+
+    // A protocol error after login must identify this session before the leave notice.
+    send(&mut tx, HELLO, 4, &()).await?;
+    timeout(limit, conn.closed()).await?;
+    drop(server);
+    let logs = server_logs(root.path())?;
+    let (_, after) = logs
+        .split_once("异常断开 #1 IP=127.0.0.1 原因=控制消息顺序错误")
+        .unwrap_or_else(|| panic!("{logs}"));
+    assert!(after.contains("solo 已断开"));
     Ok(())
 }
 
@@ -676,8 +698,8 @@ async fn full_mtu_over_constrained_path() -> anyhow::Result<()> {
     let root = tempfile::tempdir()?;
     let server = relay::start(root.path(), settings())?;
     let addr = server.local_addr()?;
-    // Drop oversized datagrams in both directions during real QUIC discovery.
-    let (port, proxy) = udp_proxy(addr, |_, n| n > 1280).await?;
+    // The outer UDP payload includes QUIC overhead as well as the inner packet.
+    let (port, proxy) = udp_proxy(addr, |_, n| n > 1360).await?;
     let mut a = User::join(root.path(), port, "narrow", "");
     a.ready(1).await;
     let mut b = User::join(root.path(), addr.port(), "direct", "");
@@ -694,6 +716,28 @@ async fn full_mtu_over_constrained_path() -> anyhow::Result<()> {
     a.stop().await;
     b.stop().await;
     proxy.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn outer_udp_limit_of_1280_rejects_login_without_a_log_number() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let server = relay::start(root.path(), settings())?;
+    // Limit server-to-client probes only so the server is the side reporting the failure.
+    let (port, proxy) =
+        udp_proxy(server.local_addr()?, |outbound, n| !outbound && n > 1280).await?;
+    let user = User::join(root.path(), port, "narrow", "");
+    assert!(timeout(Duration::from_secs(12), user.task).await??.is_err());
+    proxy.abort();
+    drop(server);
+    let logs = server_logs(root.path())?;
+    assert!(
+        logs.contains(
+            "异常断开 IP=127.0.0.1 原因=路径 MTU 不足，内层 1280 字节需要 QUIC 数据报 1284 字节"
+        ),
+        "{logs}"
+    );
+    assert!(!logs.contains("登录 #"));
     Ok(())
 }
 
@@ -765,10 +809,9 @@ async fn password_is_required_before_registration_and_on_rejoin() -> anyhow::Res
     );
     admin.stop().await;
     drop(server);
-    for file in std::fs::read_dir(root.join("logs"))? {
-        let log = std::fs::read_to_string(file?.path())?;
-        assert!(!log.contains("wrong-value") && !log.contains(&cfg.password));
-    }
+    let log = server_logs(root)?;
+    assert!(!log.contains("wrong-value") && !log.contains(&cfg.password));
+    assert!(!log.contains("登录被拒绝") && !log.contains("临时封禁"));
     Ok(())
 }
 

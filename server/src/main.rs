@@ -42,11 +42,10 @@ fn main() {
         let _ = nexora::daily_log::write(&base, msg.clone());
         if !check {
             use windows_sys::Win32::UI::WindowsAndMessaging::*;
-            let message: Vec<u16> = msg.encode_utf16().chain([0]).collect();
             unsafe {
                 MessageBoxW(
                     std::ptr::null_mut(),
-                    message.as_ptr(),
+                    nexora::wide(&msg).as_ptr(),
                     windows_sys::core::w!("Nexora Server"),
                     MB_ICONERROR,
                 );

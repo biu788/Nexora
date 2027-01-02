@@ -73,20 +73,22 @@ impl Render for Mesh {
                             );
                         }
                     };
+                    let spokes = NODES.len();
+                    let links = spokes * (spokes - 1) / 2;
                     let mut k = 0;
                     for (i, &node) in NODES.iter().enumerate() {
                         let (a, b) = if i % 2 == 0 { (node, HUB) } else { (HUB, node) };
                         light(
                             a,
                             b,
-                            (t / 4.6 + ((i * 3) % 7) as f64 / 7.).fract() / 0.28,
+                            (t / 4.6 + ((i * 3) % spokes) as f64 / spokes as f64).fract() / 0.28,
                             true,
                         );
                         for &other in &NODES[..i] {
                             light(
                                 node,
                                 other,
-                                (t / 8.4 + ((k * 8) % 21) as f64 / 21.).fract() / 0.18,
+                                (t / 8.4 + ((k * 8) % links) as f64 / links as f64).fract() / 0.18,
                                 false,
                             );
                             k += 1;

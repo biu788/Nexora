@@ -111,6 +111,10 @@ pub struct Snapshot {
     pub reconnecting: bool,
 }
 impl Snapshot {
+    pub fn can_manage(&self) -> bool {
+        self.admin && !self.reconnecting
+    }
+
     fn update_sample(
         &mut self,
         report: Metrics,
@@ -529,9 +533,11 @@ pub async fn run_with(
                     stats.subnet = subnet;
                     initialize(&mut stats, peers, &link.grant)
                 };
+                // The relay may still be probing its own outbound path after we send READY.
+                let ready_timeout = transport::MTU_TIMEOUT + Duration::from_secs(2);
                 let activation = tokio::select! {
                     _ = cancel.cancelled() => return Ok(()),
-                    r = timeout(Duration::from_secs(6), ready) =>
+                    r = timeout(ready_timeout, ready) =>
                         r.context("等待上线超时").and_then(|x| x),
                 };
                 if let Err(err) = activation {
@@ -639,6 +645,15 @@ mod tests {
         )
         .unwrap();
         stats
+    }
+
+    #[test]
+    fn management_requires_a_connected_admin() {
+        assert!(!members_for_test(false).can_manage());
+        let mut admin = members_for_test(true);
+        assert!(admin.can_manage());
+        admin.reconnecting = true;
+        assert!(!admin.can_manage());
     }
 
     #[test]

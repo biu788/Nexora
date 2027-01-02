@@ -77,17 +77,15 @@ impl Nexora {
             v.action(cmd, w, c)
         }))
     }
-    fn title(&self, w: &Window, c: &Context<Self>) -> Div {
+    fn title(&self, max: bool, radius: Pixels, c: &Context<Self>) -> Div {
         let p = self.palette();
-        let max = w.is_maximized();
-        let r = px(if max { 0. } else { controls::CORNER });
         row()
             .h(px(38.))
             .w_full()
             .flex_shrink_0()
             .bg(rgb(p.head))
-            .rounded_tl(r)
-            .rounded_tr(r)
+            .rounded_tl(radius)
+            .rounded_tr(radius)
             .pr(px(6.))
             .gap(px(2.))
             .on_children_prepainted(|bounds, w, _| {
@@ -480,7 +478,7 @@ impl Nexora {
             (peer.ms, peer.loss_tenths)
         };
         let (delay, drop_color, bars) = quality(ms, loss, p);
-        let can_inspect = s.admin && !s.reconnecting && peer.details.is_some();
+        let can_inspect = s.can_manage() && peer.details.is_some();
         let address = s.subnet.address(ip);
         let copied = self.copied == Some(CopyNotice::Virtual(address));
         let copy = self
@@ -1066,7 +1064,6 @@ impl Nexora {
                                     Cmd::General,
                                     c,
                                 )
-                                .h(px(54.))
                                 .flex_col(),
                             )
                             .child(
@@ -1078,7 +1075,6 @@ impl Nexora {
                                     Cmd::About,
                                     c,
                                 )
-                                .h(px(54.))
                                 .flex_col(),
                             ),
                     )
@@ -1110,11 +1106,8 @@ impl Nexora {
 impl Render for Nexora {
     fn render(&mut self, w: &mut Window, c: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette();
-        let radius = px(if w.is_maximized() {
-            0.
-        } else {
-            controls::CORNER
-        });
+        let max = w.is_maximized();
+        let radius = px(if max { 0. } else { controls::CORNER });
         let body = match &self.snapshot {
             Some(s) => self.online(s, c).into_any_element(),
             None => self.login(c).into_any_element(),
@@ -1126,7 +1119,7 @@ impl Render for Nexora {
             .line_height(px(20.))
             .font_family("Microsoft YaHei UI")
             .text_color(rgb(p.text))
-            .child(self.title(w, c))
+            .child(self.title(max, radius, c))
             .child(
                 col()
                     .relative()

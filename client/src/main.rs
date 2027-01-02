@@ -36,14 +36,11 @@ fn hwnd(w: &Window) -> HWND {
     }
     null_mut()
 }
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain([0]).collect()
-}
 fn warn(text: &str) {
     unsafe {
         MessageBoxW(
             null_mut(),
-            wide(text).as_ptr(),
+            nexora::wide(text).as_ptr(),
             windows_sys::core::w!("Nexora"),
             MB_ICONERROR,
         );
@@ -519,7 +516,7 @@ impl Nexora {
                             s.key.update(c, |v, c| v.set_value("", w, c));
                             s.expanded = false;
                         }
-                        if state.reconnecting || !state.admin {
+                        if !state.can_manage() {
                             s.member = None;
                         } else if let Some(dialog) = &mut s.member {
                             dialog.refresh(&state);
@@ -576,13 +573,11 @@ impl Nexora {
         })
         .detach();
     }
+    fn admin_snapshot(&self) -> Option<&Snapshot> {
+        self.snapshot.as_ref().filter(|s| s.can_manage())
+    }
     fn submit(&mut self, cx: &mut Context<Self>) {
-        let Some(s) = self
-            .snapshot
-            .as_ref()
-            .filter(|s| s.admin && !s.reconnecting)
-            .cloned()
-        else {
+        let Some(s) = self.admin_snapshot().cloned() else {
             return;
         };
         let Some(d) = self.member.as_mut().filter(|d| !d.busy) else {
@@ -627,10 +622,7 @@ impl Nexora {
                 if self.member.is_some() || self.settings {
                     return;
                 }
-                if let Some(s) = self
-                    .snapshot
-                    .as_ref()
-                    .filter(|s| s.admin && !s.reconnecting)
+                if let Some(s) = self.admin_snapshot()
                     && let Some(peer) = s.peers.by_ip(ip)
                     && let Some(details) = peer.details
                 {

@@ -183,8 +183,10 @@ pub async fn dial(addr: SocketAddrV4, profile: &Path) -> Result<(Endpoint, Conne
     }
     Ok((ep, conn))
 }
+pub(crate) const MTU_TIMEOUT: Duration = Duration::from_secs(6);
+
 pub async fn check_mtu(c: &Connection) -> Result<()> {
-    let end = Instant::now() + Duration::from_secs(6);
+    let end = Instant::now() + MTU_TIMEOUT;
     loop {
         let available = c.max_datagram_size().context("不支持 QUIC DATAGRAM")?;
         if available >= WIRE {

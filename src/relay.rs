@@ -34,7 +34,14 @@ struct Network {
 #[derive(Default)]
 struct PasswordAttempts(HashMap<IpAddr, Vec<Instant>>);
 impl PasswordAttempts {
-    fn verify(&mut self, ip: IpAddr, expected: &str, supplied: &str, now: Instant) -> Result<()> {
+    fn verify(
+        &mut self,
+        ip: IpAddr,
+        expected: &str,
+        supplied: &str,
+        now: Instant,
+        log: &Journal,
+    ) -> Result<()> {
         const LIMIT: usize = 5;
         const WINDOW: Duration = Duration::from_secs(300);
         const LOCKOUT: Duration = Duration::from_secs(600);
@@ -68,10 +75,13 @@ impl PasswordAttempts {
         let times = self.0.entry(ip).or_default();
         times.retain(|t| now.duration_since(*t) < WINDOW);
         times.push(now);
-        ensure!(
-            times.len() < LIMIT,
-            "服务器密码错误次数过多，请在 10 分钟后重试"
-        );
+        if times.len() == LIMIT {
+            log.record(format!(
+                "临时封禁 IP={ip} 范围=服务器密码 时长={}秒",
+                LOCKOUT.as_secs()
+            ));
+            bail!("服务器密码错误次数过多，请在 10 分钟后重试");
+        }
         bail!("服务器密码错误，还可尝试 {} 次", LIMIT - times.len())
     }
 }
@@ -183,15 +193,15 @@ impl Bucket {
             cap,
         }
     }
-    fn take(&mut self, n: usize) -> bool {
+    fn take(&mut self) -> bool {
         let now = Instant::now();
         self.tokens =
             (self.tokens + self.rate * now.duration_since(self.last).as_secs_f64()).min(self.cap);
         self.last = now;
-        if self.tokens < n as f64 {
+        if self.tokens < 1.0 {
             return false;
         }
-        self.tokens -= n as f64;
+        self.tokens -= 1.0;
         true
     }
 }
@@ -348,6 +358,7 @@ impl Group {
 }
 
 struct Live {
+    log_id: u64,
     device: Id,
     admin: bool,
     details: Details,
@@ -362,6 +373,8 @@ impl Live {
 }
 #[derive(Default)]
 struct Routes {
+    // Log numbers follow successful joins, independent of reusable addresses.
+    last_login: u64,
     // Iteration order is the order in which clients finished joining.
     live: IndexMap<u8, Live>,
     // ACCEPT assigns the address before the virtual adapter is ready.
@@ -472,12 +485,7 @@ impl Drop for Lease {
             .is_some_and(|v| v.details.session == self.sid)
         {
             let old = r.remove(self.ip).unwrap();
-            self.hub.log.record(format!(
-                "离线 #{} 用户={:?} IP={}",
-                self.ip,
-                old.peer.name,
-                old.conn.remote_address().ip()
-            ));
+            self.hub.log.record(format!("{} 已断开", old.peer.name));
         }
     }
 }
@@ -486,7 +494,7 @@ impl Lease {
         let Some((from, to)) = route(self.hub.cfg.subnet, &data[DATAGRAM_HEADER..]) else {
             return;
         };
-        if from != self.ip || (to == 255 && !broadcast.take(1)) {
+        if from != self.ip || (to == 255 && !broadcast.take()) {
             return;
         }
         let now = packets::now();
@@ -528,9 +536,13 @@ impl Lease {
 impl Hub {
     fn admit(self: &Arc<Self>, auth: &Auth, first: bool, source: IpAddr) -> Result<Lease> {
         let mut registry = self.registry.lock().unwrap();
-        registry
-            .attempts
-            .verify(source, &self.cfg.password, &auth.password, Instant::now())?;
+        registry.attempts.verify(
+            source,
+            &self.cfg.password,
+            &auth.password,
+            Instant::now(),
+            &self.log,
+        )?;
         let Authorization { admin, new_device } = registry.authorize(&self.cfg, auth, first)?;
         let sid = rand::random();
         let limit = self.cfg.max_members.min(self.cfg.subnet.capacity());
@@ -553,7 +565,7 @@ impl Hub {
     }
     // Registration, activation and bans serialize through the registry. Never hold the
     // packet routing lock during disk I/O or let a stale dialog target a new session.
-    fn activate(&self, live: Live, updates: mpsc::Sender<Bytes>) -> Result<Vec<Peer>> {
+    fn activate(&self, mut live: Live, updates: mpsc::Sender<Bytes>) -> Result<(u64, Vec<Peer>)> {
         let registry = self.registry.lock().unwrap();
         let ip = live.peer.ip;
         ensure!(
@@ -564,13 +576,7 @@ impl Hub {
                 .any(|m| m.device == live.device && m.enabled),
             "此设备已被封禁"
         );
-        let login = format!(
-            "登录 #{ip} 用户={:?} IP={} 管理员={}",
-            live.peer.name,
-            live.conn.remote_address().ip(),
-            live.admin
-        );
-        let (old, peers) = {
+        let (old, id, peers) = {
             let mut routes = self.routes.lock().unwrap();
             ensure!(
                 routes.pending.get(&ip) == Some(&(live.device, live.details.session)),
@@ -582,19 +588,27 @@ impl Hub {
                 .iter()
                 .find_map(|(&addr, v)| (v.device == live.device).then_some(addr));
             let old = previous.and_then(|addr| routes.remove(addr));
+            routes.last_login += 1;
+            let id = routes.last_login;
+            live.log_id = id;
             let admin = live.admin;
+            if let Some(old) = &old {
+                self.log.record(format!(
+                    "重复登录 #{} 用户={:?} 原会话已断开",
+                    old.log_id, old.peer.name
+                ));
+            }
+            self.log.record(format!(
+                "登录 #{id} 用户={:?} IP={} 管理员={admin}",
+                live.peer.name, live.details.source
+            ));
             routes.insert(live, updates);
-            (old, routes.list(admin))
+            (old, id, routes.list(admin))
         };
         if let Some(old) = old {
-            self.log.record(format!(
-                "重复登录 #{} 用户={:?} 原会话已断开",
-                old.peer.ip, old.peer.name
-            ));
             old.conn.close(REPLACED.into(), b"replaced");
         }
-        self.log.record(login);
-        Ok(peers)
+        Ok((id, peers))
     }
     fn moderate(&self, actor: Actor, cmd: Command) -> Result<()> {
         let mut registry = self.registry.lock().unwrap();
@@ -615,10 +629,11 @@ impl Hub {
             (
                 target.device,
                 format!(
-                    "管理员 #{} 用户={:?} IP={} 目标=#{ip} 用户={:?} IP={}",
-                    actor.ip,
+                    "管理员 #{} 用户={:?} IP={} 目标=#{} 用户={:?} IP={}",
+                    user.log_id,
                     user.peer.name,
                     user.conn.remote_address().ip(),
+                    target.log_id,
                     target.peer.name,
                     target.conn.remote_address().ip()
                 ),
@@ -717,19 +732,8 @@ pub fn start(root: &Path, cfg: Settings) -> Result<Server> {
             tokio::spawn(async move {
                 let _permit = permit;
                 if let Ok(Ok(conn)) = timeout(Duration::from_secs(8), incoming).await {
-                    if let Err(e) = session(&h, &conn).await
-                        && !matches!(
-                            conn.close_reason(),
-                            Some(
-                                quinn::ConnectionError::LocallyClosed
-                                    | quinn::ConnectionError::ApplicationClosed(_)
-                            )
-                        )
-                    {
-                        h.log.record(format!(
-                            "异常断开 IP={} 原因={e}",
-                            conn.remote_address().ip()
-                        ));
+                    if let Err(e) = session(&h, &conn).await {
+                        log_disconnect(&h.log, &conn, None, &e);
                     }
                     conn.close(0u32.into(), b"end");
                 }
@@ -742,6 +746,20 @@ pub fn start(root: &Path, cfg: Settings) -> Result<Server> {
         fingerprint,
     })
 }
+fn log_disconnect(log: &Journal, conn: &Connection, id: Option<u64>, error: &anyhow::Error) {
+    if matches!(
+        conn.close_reason(),
+        Some(quinn::ConnectionError::LocallyClosed | quinn::ConnectionError::ApplicationClosed(_))
+    ) {
+        return;
+    }
+    let number = id.map(|n| format!(" #{n}")).unwrap_or_default();
+    log.record(format!(
+        "异常断开{number} IP={} 原因={error}",
+        conn.remote_address().ip()
+    ));
+}
+
 async fn handshake(
     hub: &Arc<Hub>,
     conn: &Connection,
@@ -771,10 +789,6 @@ async fn handshake(
     let lease = match result {
         Ok(x) => x,
         Err(e) => {
-            hub.log.record(format!(
-                "登录被拒绝 用户={name:?} IP={} 原因={e}",
-                conn.remote_address().ip()
-            ));
             send(&mut tx, ERROR, 2, &e.to_string()).await?;
             tx.finish()?;
             let _ = tx.stopped().await;
@@ -810,6 +824,7 @@ async fn session(hub: &Arc<Hub>, conn: &Connection) -> Result<()> {
         details: None,
     };
     let live = Live {
+        log_id: 0,
         device: lease.device,
         admin: lease.admin,
         details: Details {
@@ -821,11 +836,9 @@ async fn session(hub: &Arc<Hub>, conn: &Connection) -> Result<()> {
         conn: conn.clone(),
     };
     let h = lease.hub.clone();
-    {
-        let initial = tokio::task::spawn_blocking(move || h.activate(live, updates)).await??;
-        send(&mut tx, ONLINE, 3, &initial).await?;
-    }
-    let publish = async {
+    let (log_id, initial) =
+        tokio::task::spawn_blocking(move || h.activate(live, updates)).await??;
+    let mut publish = async |mut tx: SendStream| {
         loop {
             // A member update must not discard a partially read command.
             let mut read = std::pin::pin!(recv(&mut rx));
@@ -850,8 +863,7 @@ async fn session(hub: &Arc<Hub>, conn: &Connection) -> Result<()> {
                 .map_err(|e| e.to_string());
             if let Err(ref reason) = result {
                 lease.hub.log.record(format!(
-                    "管理请求被拒绝 #{} IP={} 原因={reason}",
-                    lease.ip,
+                    "管理请求被拒绝 #{log_id} IP={} 原因={reason}",
                     conn.remote_address().ip()
                 ));
             }
@@ -900,10 +912,19 @@ async fn session(hub: &Arc<Hub>, conn: &Connection) -> Result<()> {
             }
         }
     };
-    tokio::select! {
-        r = publish => r,
-        r = data => r,
+    let result: Result<()> = async {
+        send(&mut tx, ONLINE, 3, &initial).await?;
+        drop(initial);
+        tokio::select! {
+            r = publish(tx) => r,
+            r = data => r,
+        }
     }
+    .await;
+    if let Err(e) = result {
+        log_disconnect(&hub.log, conn, Some(log_id), &e);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1173,24 +1194,37 @@ mod tests {
 
     #[test]
     fn password_failures_expire_and_only_limit_the_source() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let log = Journal::open(tmp.path(), "127.0.0.1:2304".parse()?)?;
         let mut attempts = PasswordAttempts::default();
         let ip = IpAddr::from([127, 0, 0, 1]);
         let now = Instant::now();
         for _ in 0..4 {
-            assert!(attempts.verify(ip, "pw", "no", now).is_err());
+            assert!(attempts.verify(ip, "pw", "no", now, &log).is_err());
         }
-        attempts.verify(ip, "pw", "pw", now)?;
+        attempts.verify(ip, "pw", "pw", now, &log)?;
         assert!(attempts.0.is_empty());
         for _ in 0..5 {
-            assert!(attempts.verify(ip, "pw", "no", now).is_err());
+            assert!(attempts.verify(ip, "pw", "no", now, &log).is_err());
         }
         assert!(
             attempts
-                .verify(ip, "pw", "pw", now + Duration::from_secs(599))
+                .verify(ip, "pw", "pw", now + Duration::from_secs(599), &log)
                 .is_err()
         );
-        attempts.verify(IpAddr::from([127, 0, 0, 2]), "pw", "pw", now)?;
-        attempts.verify(ip, "pw", "pw", now + Duration::from_secs(600))?;
+        attempts.verify(IpAddr::from([127, 0, 0, 2]), "pw", "pw", now, &log)?;
+        attempts.verify(ip, "pw", "pw", now + Duration::from_secs(600), &log)?;
+        log.finish();
+        let mut entries = String::new();
+        for file in std::fs::read_dir(tmp.path().join("logs"))? {
+            entries.push_str(&std::fs::read_to_string(file?.path())?);
+        }
+        assert_eq!(
+            entries
+                .matches("临时封禁 IP=127.0.0.1 范围=服务器密码 时长=600秒")
+                .count(),
+            1
+        );
         Ok(())
     }
     #[test]

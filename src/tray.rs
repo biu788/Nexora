@@ -1,3 +1,4 @@
+use crate::wide;
 use anyhow::{Result, bail};
 use std::{
     cell::{Cell, RefCell},
@@ -34,9 +35,6 @@ struct ServerMenu {
 #[serde(deny_unknown_fields)]
 struct Preference {
     english: bool,
-}
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain([0]).collect()
 }
 fn server() -> Option<Rc<ServerMenu>> {
     SERVER.with_borrow(Clone::clone)
@@ -76,13 +74,11 @@ impl ServerMenu {
                 );
             }
             2 | 3 => {
-                use std::os::windows::ffi::OsStrExt;
-                let folder = if id == 2 {
-                    self.base.join("logs")
+                let path = if id == 2 {
+                    wide(self.base.join("logs"))
                 } else {
-                    self.base.clone()
+                    wide(&self.base)
                 };
-                let path: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
                 let result = unsafe {
                     ShellExecuteW(
                         h,
